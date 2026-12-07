@@ -1,15 +1,16 @@
 import ast
 import json
 import math
-from typing import Annotated, Dict, List, Optional, Union, Any
+from typing import Annotated, Any, Callable, Dict, List, Literal, Optional, Union
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.params import Body
 
 from deepchem_server.core.common import model_mappings
 from deepchem_server.core.primitives.feat import featurizer_map
-from deepchem_server.utils import parse_boolean_none_values_from_kwargs, run_job, parse_dict_with_datatypes
-
+from deepchem_server.utils import parse_boolean_none_values_from_kwargs, parse_dict_with_datatypes
+from deepchem_server.jobs import service as job_service
+from deepchem_server.jobs.batch import QueueNotConfiguredError
 
 router = APIRouter(
     prefix="/primitive",
@@ -17,8 +18,57 @@ router = APIRouter(
 )
 
 
+def _job_options(
+    compute_type: Annotated[Optional[Literal["cpu", "gpu"]], Body()] = None,
+    capacity_type: Annotated[Optional[Literal["spot", "dedicated"]], Body()] = None,
+) -> Dict:
+    """Optional AWS Batch compute and capacity type read from the JSON body (ignored for local compute)."""
+    return {"compute_type": compute_type, "capacity_type": capacity_type}
+
+
+def _dispatch(profile_name: str, project_name: str, program: Dict, to_response: Callable[[Any], Dict],
+              error_prefix: str, compute_type: Optional[str] = None, capacity_type: Optional[str] = None) -> Dict:
+    """
+    Run a program through the job service and build the HTTP response.
+
+    For local compute the response is ``to_response(result)`` plus ``job_id``;
+    for asynchronous compute (AWS Batch) it is ``{"job_id", "status"}``.
+
+    Parameters
+    ----------
+    profile_name: str
+        Name of the Profile where the job is run
+    project_name: str
+        Name of the Project where the job is run
+    program: Dict
+        Program dictionary containing program name and kwargs
+    to_response: Callable
+        Converts the program result to the route's response dictionary
+    error_prefix: str
+        Prefix of the 500 error message
+    compute_type: str, optional
+        ``cpu`` or ``gpu`` (AWS Batch only); server default when None
+    capacity_type: str, optional
+        ``spot`` or ``dedicated`` (AWS Batch only); server default when None
+    """
+    try:
+        job = job_service.run_program(profile_name=profile_name,
+                                      project_name=project_name,
+                                      program=program,
+                                      compute_type=compute_type,
+                                      capacity_type=capacity_type)
+    except QueueNotConfiguredError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"{error_prefix}: {str(e)}")
+    if job["status"] == "SUCCEEDED":
+        return {**to_response(job["result"]), "job_id": job["job_id"]}
+    return {"job_id": job["job_id"], "status": job["status"]}
+
+
 @router.post("/featurize")
 async def featurize(
+    job_options: Annotated[Dict, Depends(_job_options)],
     profile_name: Annotated[str, Body()],
     project_name: Annotated[str, Body()],
     dataset_address: Annotated[str, Body()],
@@ -89,16 +139,13 @@ async def featurize(
         'label_column': label_column,
     }
 
-    try:
-        result = run_job(profile_name=profile_name, project_name=project_name, program=program)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Featurization failed: {str(e)}")
-
-    return {"featurized_file_address": str(result)}
+    return _dispatch(profile_name, project_name, program, lambda result: {"featurized_file_address": str(result)},
+                     "Featurization failed", **job_options)
 
 
 @router.post("/train")
 async def train(
+    job_options: Annotated[Dict, Depends(_job_options)],
     profile_name: Annotated[str, Body()],
     project_name: Annotated[str, Body()],
     dataset_address: Annotated[str, Body()],
@@ -166,16 +213,13 @@ async def train(
         "train_kwargs": train_kwargs,
     }
 
-    try:
-        result = run_job(profile_name=profile_name, project_name=project_name, program=program)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Training failed: {str(e)}")
-
-    return {"trained_model_address": str(result)}
+    return _dispatch(profile_name, project_name, program, lambda result: {"trained_model_address": str(result)},
+                     "Training failed", **job_options)
 
 
 @router.post("/evaluate")
 async def evaluate(
+    job_options: Annotated[Dict, Depends(_job_options)],
     profile_name: Annotated[str, Body()],
     project_name: Annotated[str, Body()],
     dataset_addresses: Annotated[List[str], Body()],
@@ -214,16 +258,13 @@ async def evaluate(
         "is_metric_plots": is_metric_plots,
     }
 
-    try:
-        result = run_job(profile_name=profile_name, project_name=project_name, program=program)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Evaluation failed: {str(e)}")
-
-    return {"evaluation_result_address": str(result)}
+    return _dispatch(profile_name, project_name, program, lambda result: {"evaluation_result_address": str(result)},
+                     "Evaluation failed", **job_options)
 
 
 @router.post("/infer")
 async def infer(
+    job_options: Annotated[Dict, Depends(_job_options)],
     profile_name: Annotated[str, Body()],
     project_name: Annotated[str, Body()],
     model_address: Annotated[str, Body()],
@@ -297,16 +338,13 @@ async def infer(
         "threshold": threshold,
     }
 
-    try:
-        result = run_job(profile_name=profile_name, project_name=project_name, program=program)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Inference failed: {str(e)}")
-
-    return {"inference_results_address": str(result)}
+    return _dispatch(profile_name, project_name, program, lambda result: {"inference_results_address": str(result)},
+                     "Inference failed", **job_options)
 
 
 @router.post("/train-valid-test-split")
 async def train_valid_test_split(
+    job_options: Annotated[Dict, Depends(_job_options)],
     profile_name: Annotated[str, Body()],
     project_name: Annotated[str, Body()],
     splitter_type: Annotated[str, Body()],
@@ -344,16 +382,13 @@ async def train_valid_test_split(
 
     if not math.isclose(frac_valid + frac_test + frac_train, 1.0, rel_tol=1e-9, abs_tol=1e-9):
         raise HTTPException(status_code=400, detail=f"Invalid fractions: {frac_train}, {frac_test}, {frac_valid}")
-    try:
-        result = run_job(profile_name=profile_name, project_name=project_name, program=program)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Train valid test split failed: {str(e)}")
-
-    return {"train_valid_test_split_results_address": result}
+    return _dispatch(profile_name, project_name, program,
+                     lambda result: {"train_valid_test_split_results_address": result}, "Train valid test split failed", **job_options)
 
 
 @router.post("/partition")
 async def partition(
+    job_options: Annotated[Dict, Depends(_job_options)],
     profile_name: Annotated[str, Body()],
     project_name: Annotated[str, Body()],
     dataset_address: Annotated[str, Body()],
@@ -383,16 +418,13 @@ async def partition(
         "shuffle": shuffle,
     }
 
-    try:
-        result = run_job(profile_name=profile_name, project_name=project_name, program=program)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Partition failed: {str(e)}")
-
-    return {"partitioned_dataset_addresses": result}
+    return _dispatch(profile_name, project_name, program, lambda result: {"partitioned_dataset_addresses": result},
+                     "Partition failed", **job_options)
 
 
 @router.post("/generate_pose")
 async def docking_generate_pose(
+    job_options: Annotated[Dict, Depends(_job_options)],
     profile_name: str,
     project_name: str,
     protein_address: str,
@@ -436,16 +468,13 @@ async def docking_generate_pose(
         'num_modes': num_modes,
     }
 
-    try:
-        result = run_job(profile_name=profile_name, project_name=project_name, program=program)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"VINA docking failed: {str(e)}")
-
-    return {"docking_results_address": str(result)}
+    return _dispatch(profile_name, project_name, program, lambda result: {"docking_results_address": str(result)},
+                     "VINA docking failed", **job_options)
 
 
 @router.post("/fep/calculate_rbfe")
 async def relative_binding_free_energy(
+    job_options: Annotated[Dict, Depends(_job_options)],
     profile_name: Annotated[str, Body()],
     project_name: Annotated[str, Body()],
     solvent: Dict[Any, Any],
@@ -563,15 +592,14 @@ async def relative_binding_free_energy(
     if run_edges_in_parallel:
         raise NotImplementedError("Parallel edge execution is not implemented")
     else:
-        try:
-            result = run_job(profile_name=profile_name, project_name=project_name, program=program)
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Relative binding free energy calculation failed: {str(e)}")
-    return {"relative_binding_free_energy_results_address": str(result)}
+        return _dispatch(profile_name, project_name, program,
+                         lambda result: {"relative_binding_free_energy_results_address": str(result)},
+                         "Relative binding free energy calculation failed", **job_options)
 
 
 @router.post("/del/denoise")
 async def del_denoise(
+    job_options: Annotated[Dict, Depends(_job_options)],
     profile_name: Annotated[str, Body()],
     project_name: Annotated[str, Body()],
     dataset_address: Annotated[str, Body()],
@@ -662,16 +690,13 @@ async def del_denoise(
         "min_count_threshold": min_count_threshold,
     }
 
-    try:
-        result = run_job(profile_name=profile_name, project_name=project_name, program=program)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"DEL denoising failed: {str(e)}")
-
-    return {"denoised_dataset_address": str(result)}
+    return _dispatch(profile_name, project_name, program, lambda result: {"denoised_dataset_address": str(result)},
+                     "DEL denoising failed", **job_options)
 
 
 @router.post("/pdb_clean")
 async def proteome_scan_pdb_clean(
+    job_options: Annotated[Dict, Depends(_job_options)],
     profile_name: Annotated[str, Body()],
     project_name: Annotated[str, Body()],
     gene_name: Annotated[str, Body()],
@@ -713,15 +738,13 @@ async def proteome_scan_pdb_clean(
         "output": output,
         "min_res_val": min_res_val,
     }
-    try:
-        result = run_job(profile_name=profile_name, project_name=project_name, program=program)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"pdb_clean failed: {str(e)}")
-    return {"pdb_clean_results_address": str(result)}
+    return _dispatch(profile_name, project_name, program, lambda result: {"pdb_clean_results_address": str(result)},
+                     "pdb_clean failed", **job_options)
 
 
 @router.post("/fep/collate_rbfe_results")
 async def collate_rbfe_results(
+    job_options: Annotated[Dict, Depends(_job_options)],
     profile_name: Annotated[str, Body()],
     project_name: Annotated[str, Body()],
     result_files_addresses: Annotated[List[str], Body()],
@@ -800,20 +823,14 @@ async def collate_rbfe_results(
         "reference_ligand_dg_value_uncertainty": reference_ligand_dg_value_uncertainty,
         "output_file_name": output_file_name,
     }
-    try:
-        result = run_job(
-            profile_name=profile_name,
-            project_name=project_name,
-            program=program,
-        )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Collate relative binding free energy results failed: {str(e)}")
-
-    return {"collate_relative_binding_free_energy_results_address": str(result)}
+    return _dispatch(profile_name, project_name, program,
+                     lambda result: {"collate_relative_binding_free_energy_results_address": str(result)},
+                     "Collate relative binding free energy results failed", **job_options)
 
 
 @router.post("/ligand-prep")
 async def ligand_prep_primitive(
+    job_options: Annotated[Dict, Depends(_job_options)],
     profile_name: Annotated[str, Body()],
     project_name: Annotated[str, Body()],
     smiles: Annotated[str, Body()],
@@ -863,16 +880,13 @@ async def ligand_prep_primitive(
         "random_seed": random_seed,
     }
 
-    try:
-        result = run_job(profile_name=profile_name, project_name=project_name, program=program)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Ligand preparation failed: {str(e)}")
-
-    return {"ligand_sdf_address": str(result)}
+    return _dispatch(profile_name, project_name, program, lambda result: {"ligand_sdf_address": str(result)},
+                     "Ligand preparation failed", **job_options)
 
 
 @router.post("/transform")
 async def apply_transform(
+    job_options: Annotated[Dict, Depends(_job_options)],
     profile_name: Annotated[str, Body()],
     project_name: Annotated[str, Body()],
     dataset_address: Annotated[str, Body()],
@@ -910,16 +924,13 @@ async def apply_transform(
         'output_key': output_key
     }
 
-    try:
-        result = run_job(profile_name=profile_name, project_name=project_name, program=program)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Transform failed: {str(e)}")
-
-    return {"transformed_file_address": str(result)}
+    return _dispatch(profile_name, project_name, program, lambda result: {"transformed_file_address": str(result)},
+                     "Transform failed", **job_options)
 
 
 @router.post("/cluster")
 async def apply_cluster(
+    job_options: Annotated[Dict, Depends(_job_options)],
     profile_name: Annotated[str, Body()],
     project_name: Annotated[str, Body()],
     dataset_address: Annotated[str, Body()],
@@ -953,21 +964,15 @@ async def apply_cluster(
         'output': output
     }
 
-    try:
-        result = run_job(profile_name=profile_name, project_name=project_name, program=program)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Clustering failed: {str(e)}")
-
-    # result will be a tuple of (prediction_address, cluster_center_address)
-    # The current HTTP response model expects a dict.
-    return {
+    return _dispatch(profile_name, project_name, program, lambda result: {
         "prediction_address": result[0],
-        "cluster_center_address": result[1],
-    }
+        "cluster_center_address": result[1]
+    }, "Clustering failed", **job_options)
 
 
 @router.post("/hyperparam-opt")
 async def apply_hyperparam_opt(
+    job_options: Annotated[Dict, Depends(_job_options)],
     profile_name: Annotated[str, Body()],
     project_name: Annotated[str, Body()],
     model_type: Annotated[str, Body()],
@@ -1017,14 +1022,9 @@ async def apply_hyperparam_opt(
         'nb_epoch': nb_epoch
     }
 
-    try:
-        result = run_job(profile_name=profile_name, project_name=project_name, program=program)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Hyperparameter optimization failed: {str(e)}")
-
-    # result will be a tuple: (model_address, output_address_best_hyperparams, output_address)
-    return {
-        "model_address": result[0],
-        "best_hyperparams_address": result[1],
-        "all_results_address": result[2],
-    }
+    return _dispatch(
+        profile_name, project_name, program, lambda result: {
+            "model_address": result[0],
+            "best_hyperparams_address": result[1],
+            "all_results_address": result[2]
+        }, "Hyperparameter optimization failed", **job_options)
