@@ -19,15 +19,31 @@ class Primitive(BaseClient, ABC):
     the interface that each primitive must implement, including the abstract 'run' method.
     """
 
-    def __init__(self, settings: Optional[Settings] = None, base_url: Optional[str] = None):
+    def __init__(self,
+                 settings: Optional[Settings] = None,
+                 base_url: Optional[str] = None,
+                 compute_type: Optional[str] = None,
+                 capacity_type: Optional[str] = None):
         """
         Initialize Primitive.
 
         Args:
             settings: Settings instance for configuration
             base_url: Base URL for the API (overrides settings if provided)
+            compute_type: Optional "cpu" or "gpu" sent with every job (AWS Batch server only)
+            capacity_type: Optional "spot" or "dedicated" sent with every job (AWS Batch server only)
         """
         super().__init__(settings, base_url)
+        self.compute_type = compute_type
+        self.capacity_type = capacity_type
+
+    def _post(self, endpoint: str, **kwargs):
+        """POST to the API, adding compute_type/capacity_type to a JSON payload when set."""
+        payload = kwargs.get("json")
+        if isinstance(payload, dict):
+            extra = {"compute_type": self.compute_type, "capacity_type": self.capacity_type}
+            kwargs["json"] = {**{k: v for k, v in extra.items() if v is not None}, **payload}
+        return super()._post(endpoint, **kwargs)
 
     @abstractmethod
     def run(self, *args, **kwargs) -> Dict[str, Any]:
