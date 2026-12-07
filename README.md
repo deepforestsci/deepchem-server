@@ -65,6 +65,20 @@ $ ./docker.sh -h
 
 The API will be live at **<http://localhost:8000>** with interactive docs at **<http://localhost:8000/docs>**.
 
+### AWS backend
+
+The server can keep data in S3 and run primitives as AWS Batch jobs, tracked in MySQL.
+Set `DEEPCHEM_DATASTORE_BACKEND=s3` and `DEEPCHEM_COMPUTE_BACKEND=aws_batch` (see `.env.example`).
+`infra/aws` holds the Terraform for the bucket, ECR repository and Batch queues; after
+`terraform apply`, `terraform output -raw deepchem_settings_env > .env` writes the matching settings.
+`docker compose up` starts the server together with a MySQL service. With Batch, primitive routes
+return a `job_id`; poll `GET /jobs/{job_id}` for the result. Terraform creates four queues (CPU and GPU,
+each spot and dedicated; GPU needs `enable_gpu`). A primitive request may include
+`"compute_type": "cpu"|"gpu"` and `"capacity_type": "spot"|"dedicated"` in its JSON body (defaults
+come from `DEEPCHEM_BATCH_DEFAULT_COMPUTE_TYPE` / `DEEPCHEM_BATCH_DEFAULT_CAPACITY_TYPE`, otherwise
+`cpu` / `spot`); in pyds use `Primitive(..., compute_type="gpu", capacity_type="dedicated")`. Details: `infra/aws/README.md` and
+`docs/source/backend_server/aws.rst`.
+
 ### From Source
 
 ```bash
