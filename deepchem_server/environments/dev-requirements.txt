@@ -4,3 +4,4 @@ responses
 build
 wheel
 setuptools<78
+moto[s3,batch]>=5

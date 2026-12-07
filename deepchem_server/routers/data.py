@@ -11,7 +11,7 @@ from deepchem_server.utils import _init_datastore
 from deepchem_server.core.common.cards import DataCard
 from deepchem_server.core.common.address import DeepchemAddress
 from deepchem_server.utils import _upload_data, _download_file
-
+from deepchem_server.settings import get_settings
 
 logger = logging.getLogger("backend_logs")
 logger.setLevel(logging.INFO)
@@ -26,7 +26,7 @@ async def upload_data(
         project_name: str = Form(...),
         filename: str = Form(None),
         description: str = Form(None),
-        backend="local",
+        backend=None,
 ) -> Dict:
     """
     Upload data to datastore
@@ -44,8 +44,9 @@ async def upload_data(
     description: Union[Dict, str]
         Description of the file
     backend: str
-        Backend to be used to run the job (Default: local)
+        Deprecated and ignored. The datastore backend comes from the server settings.
     """
+    backend = None  # legacy parameter, the backend is set in the server settings
     contents = await file.read()
 
     if filename is None:
@@ -83,7 +84,7 @@ async def upload_data(
 
 
 @router.get("")
-async def list_files(profile_name: str, project_name: str, backend="local") -> Dict:
+async def list_files(profile_name: str, project_name: str, backend=None) -> Dict:
     """
     List data files in datastore for a given profile and project
 
@@ -94,15 +95,15 @@ async def list_files(profile_name: str, project_name: str, backend="local") -> D
     project_name: str
         Name of the Project where the job is run
     backend: str
-        Backend to be used to run the job (Default: local)
+        Deprecated and ignored. The datastore backend comes from the server settings.
     """
-    datastore = _init_datastore(profile_name=profile_name, project_name=project_name, backend=backend)
+    datastore = _init_datastore(profile_name=profile_name, project_name=project_name)
     data_files = datastore.list_data().split("\n")
     return {"data_files": data_files}
 
 
 @router.get("/{file_name}")
-async def download_file(profile_name: str, project_name: str, file_name: str, backend="local") -> FileResponse:
+async def download_file(profile_name: str, project_name: str, file_name: str, backend=None) -> FileResponse:
     """
     Download a file from the datastore for a given profile and project
 
@@ -115,7 +116,7 @@ async def download_file(profile_name: str, project_name: str, file_name: str, ba
     file_name: str
         Name of the file to download
     backend: str
-        Backend to be used to run the job (Default: local)
+        Deprecated and ignored. The datastore backend comes from the server settings.
 
     Returns
     -------
@@ -127,6 +128,7 @@ async def download_file(profile_name: str, project_name: str, file_name: str, ba
     HTTPException:
         If the file is not found in the datastore
     """
+    backend = get_settings().datastore_backend  # legacy parameter ignored
     address = f"deepchem://{profile_name}/{project_name}/{file_name}"
     key = DeepchemAddress(address).key
     file_path = _download_file(profile_name=profile_name,

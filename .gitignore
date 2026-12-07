@@ -22,3 +22,11 @@ pyds/pyds.egg-info/
 .venv/
 .deepchem/
 uv.lock
+
+# settings and terraform
+.env
+infra/aws/.terraform/
+*.tfstate
+*.tfstate.*
+infra/aws/terraform.tfvars
+infra/aws/backend.tf

@@ -26,3 +26,7 @@ dependencies:
       - dgllife
       - torch_geometric
       - importlib_resources
+      - boto3
+      - sqlalchemy>=2
+      - pymysql
+      - pydantic-settings
