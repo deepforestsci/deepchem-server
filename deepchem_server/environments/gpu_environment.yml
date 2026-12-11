@@ -5,6 +5,7 @@ dependencies:
   - conda-forge::vina
   - nvidia::cudatoolkit
   - conda-forge::openfe=1.1.0
+  - conda-forge::gufe=1.2.0  # gufe>=1.12 breaks openfe 1.1.0 (pydantic model error on import)
   - conda-forge::openmm=8.0
   - pip
   - pip:
