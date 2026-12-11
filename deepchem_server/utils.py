@@ -5,15 +5,17 @@ from typing import Dict, Optional
 
 from deepchem_server.core import config
 from deepchem_server.core.primitives.compute import ComputeWorkflow
-from deepchem_server.core.datastore import DataStore, DiskDataStore
+from deepchem_server.core.common.config import AnyDataStore
+from deepchem_server.core.datastore import DiskDataStore, S3DataStore
 from deepchem_server.settings import get_settings
+
 
 logger = logging.getLogger(__name__)
 
 DATA_DIR = get_settings().data_dir
 
 
-def _init_datastore(profile_name: str, project_name: str, backend: Optional[str] = None) -> DataStore:
+def _init_datastore(profile_name: str, project_name: str, backend: Optional[str] = None) -> AnyDataStore:
     """
     Function to initialise the datastore configured in the settings
 
@@ -30,11 +32,12 @@ def _init_datastore(profile_name: str, project_name: str, backend: Optional[str]
     settings = get_settings()
     backend = backend or settings.datastore_backend
     if backend == 'local':
-        datastore: DataStore = DiskDataStore(profile_name=profile_name,
-                                             project_name=project_name,
-                                             basedir=settings.data_dir)
+        datastore: AnyDataStore = DiskDataStore(profile_name=profile_name,
+                                                project_name=project_name,
+                                                basedir=settings.data_dir)
     elif backend == 's3':
-        from deepchem_server.core.datastore import S3DataStore
+        if not settings.s3_bucket:
+            raise ValueError("DEEPCHEM_S3_BUCKET must be set for the s3 datastore backend")
         datastore = S3DataStore(profile_name=profile_name,
                                 project_name=project_name,
                                 bucket_name=settings.s3_bucket,
@@ -92,7 +95,7 @@ def run_job(profile_name: str, project_name: str, program: Dict, backend: Option
         Datastore backend (Default: ``datastore_backend`` setting)
     """
     logger.info("beginning")
-    datastore: DataStore = _init_datastore(profile_name=profile_name, project_name=project_name, backend=backend)
+    datastore: AnyDataStore = _init_datastore(profile_name=profile_name, project_name=project_name, backend=backend)
     config.set_datastore(datastore)  # type: ignore
     workflow = ComputeWorkflow(program)
     try:

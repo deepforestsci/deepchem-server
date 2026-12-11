@@ -18,7 +18,7 @@ def test_init_datastore_s3(monkeypatch):
     monkeypatch.setenv("DEEPCHEM_AWS_REGION", "eu-west-1")
     reset_settings()
     fake = MagicMock()
-    monkeypatch.setattr("deepchem_server.core.datastore.S3DataStore", fake, raising=False)
+    monkeypatch.setattr("deepchem_server.utils.S3DataStore", fake)
     utils._init_datastore("p", "q")
     fake.assert_called_once_with(profile_name="p",
                                  project_name="q",

@@ -10,6 +10,7 @@ from typing import Any, Dict, Optional
 from .base import BaseClient
 from .settings import Settings
 
+
 TERMINAL_STATUSES = ("SUCCEEDED", "FAILED")
 
 

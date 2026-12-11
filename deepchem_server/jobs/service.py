@@ -10,6 +10,7 @@ from deepchem_server.jobs.database import get_sessionmaker
 from deepchem_server.jobs.models import FAILED, QUEUED, RUNNING, SUCCEEDED, TERMINAL_STATUSES, Job, utcnow
 from deepchem_server.settings import get_settings
 
+
 logger = logging.getLogger("backend_logs")
 
 _BATCH_STATUS = {
@@ -107,7 +108,7 @@ def run_program(profile_name: str,
             try:
                 storage.put_program(job_id, program)
                 job.batch_job_id = batch.submit(job_id, job.program_name, profile_name, project_name, compute_type,
-                                              capacity_type)
+                                                capacity_type)
                 session.commit()
             except Exception as e:
                 _finish(session, job, FAILED, error=str(e))
@@ -126,6 +127,8 @@ def run_program(profile_name: str,
 
 
 def _refresh(session, job: Job) -> None:
+    if not job.batch_job_id:
+        return
     info = batch.describe(job.batch_job_id)
     status = _BATCH_STATUS.get(info.get("status", ""), job.status)
     if status == job.status:
@@ -170,9 +173,9 @@ def get_job(job_id: str) -> Optional[Dict[str, Any]]:
         return _to_dict(job)
 
 
-def list_jobs(
-    profile_name: Optional[str] = None, project_name: Optional[str] = None, limit: int = 50
-) -> List[Dict[str, Any]]:
+def list_jobs(profile_name: Optional[str] = None,
+              project_name: Optional[str] = None,
+              limit: int = 50) -> List[Dict[str, Any]]:
     """
     List jobs, newest first.
 

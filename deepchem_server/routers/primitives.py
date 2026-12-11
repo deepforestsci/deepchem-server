@@ -12,6 +12,7 @@ from deepchem_server.utils import parse_boolean_none_values_from_kwargs, parse_d
 from deepchem_server.jobs import service as job_service
 from deepchem_server.jobs.batch import QueueNotConfiguredError
 
+
 router = APIRouter(
     prefix="/primitive",
     tags=["primitive"],
@@ -26,8 +27,13 @@ def _job_options(
     return {"compute_type": compute_type, "capacity_type": capacity_type}
 
 
-def _dispatch(profile_name: str, project_name: str, program: Dict, to_response: Callable[[Any], Dict],
-              error_prefix: str, compute_type: Optional[str] = None, capacity_type: Optional[str] = None) -> Dict:
+def _dispatch(profile_name: str,
+              project_name: str,
+              program: Dict,
+              to_response: Callable[[Any], Dict],
+              error_prefix: str,
+              compute_type: Optional[str] = None,
+              capacity_type: Optional[str] = None) -> Dict:
     """
     Run a program through the job service and build the HTTP response.
 
@@ -383,7 +389,8 @@ async def train_valid_test_split(
     if not math.isclose(frac_valid + frac_test + frac_train, 1.0, rel_tol=1e-9, abs_tol=1e-9):
         raise HTTPException(status_code=400, detail=f"Invalid fractions: {frac_train}, {frac_test}, {frac_valid}")
     return _dispatch(profile_name, project_name, program,
-                     lambda result: {"train_valid_test_split_results_address": result}, "Train valid test split failed", **job_options)
+                     lambda result: {"train_valid_test_split_results_address": result}, "Train valid test split failed",
+                     **job_options)
 
 
 @router.post("/partition")

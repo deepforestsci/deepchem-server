@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     )
 
     # Storage and compute
-    data_dir: str = Field("./data", validation_alias=AliasChoices("DEEPCHEM_DATA_DIR", "DATADIR"))
+    data_dir: str = Field(default="./data", validation_alias=AliasChoices("DEEPCHEM_DATA_DIR", "DATADIR"))
     datastore_backend: Literal["local", "s3"] = "local"
     compute_backend: Literal["local", "aws_batch"] = "local"
 
@@ -93,7 +93,8 @@ class Settings(BaseSettings):
         """
         compute = compute_type or self.batch_default_compute_type
         capacity = capacity_type or self.batch_default_capacity_type
-        return (getattr(self, f"batch_{compute}_{capacity}_job_queue"), getattr(self, f"batch_{compute}_job_definition"))
+        return (getattr(self, f"batch_{compute}_{capacity}_job_queue"), getattr(self,
+                                                                                f"batch_{compute}_job_definition"))
 
     @model_validator(mode="after")
     def _check_backends(self) -> "Settings":

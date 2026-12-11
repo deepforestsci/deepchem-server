@@ -53,8 +53,9 @@ def submit(job_id: str,
     capacity = capacity_type or s.batch_default_capacity_type
     queue, definition = s.resolve(compute, capacity)
     if not queue:
-        raise QueueNotConfiguredError(f"No AWS Batch queue configured for compute_type '{compute}' and capacity_type "
-                                      f"'{capacity}': set DEEPCHEM_BATCH_{compute.upper()}_{capacity.upper()}_JOB_QUEUE")
+        raise QueueNotConfiguredError(
+            f"No AWS Batch queue configured for compute_type '{compute}' and capacity_type "
+            f"'{capacity}': set DEEPCHEM_BATCH_{compute.upper()}_{capacity.upper()}_JOB_QUEUE")
     if not definition:
         raise QueueNotConfiguredError(f"No AWS Batch job definition configured for compute_type '{compute}': "
                                       f"set DEEPCHEM_BATCH_{compute.upper()}_JOB_DEFINITION")

@@ -12,6 +12,7 @@ from deepchem_server.core import cards
 from deepchem_server.core.common.cards import DataCard, ModelCard
 from deepchem_server.core.datastore import S3DataStore
 
+
 BUCKET = "test-bucket"
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets')
 
@@ -109,7 +110,8 @@ def test_png_upload_get(s3_datastore, tmp_path):
 
 def test_xml_upload_get_delete(s3_datastore):
     path = os.path.join(ASSETS, 'sample.xml')
-    address = s3_datastore.upload_data('sample.xml', path, DataCard(address='', file_type='xml', data_type='text/plain'))
+    address = s3_datastore.upload_data('sample.xml', path, DataCard(address='', file_type='xml',
+                                                                    data_type='text/plain'))
     with open(path) as f:
         assert s3_datastore.get_data(address) == f.readlines()
     s3_datastore.delete_object(address, kind='data')

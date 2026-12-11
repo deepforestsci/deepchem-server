@@ -11,6 +11,7 @@ import responses
 from pyds import Jobs
 from pyds.settings import Settings
 
+
 BASE = "http://localhost:8000"
 
 
@@ -41,7 +42,7 @@ class TestJobs:
     def test_list_defaults_from_settings(self, jobs_client: Jobs) -> None:
         responses.add(responses.GET, f"{BASE}/jobs", json={"jobs": []})
         assert jobs_client.list() == {"jobs": []}
-        url = responses.calls[0].request.url
+        url = responses.calls[0].request.url or ""
         assert "profile_name=test_profile" in url
         assert "project_name=test_project" in url
         assert "limit=50" in url
@@ -51,7 +52,7 @@ class TestJobs:
         responses.add(responses.GET, f"{BASE}/jobs", json={"jobs": [{"job_id": "1"}]})
         result = jobs_client.list(profile_name="p", project_name="q", limit=5)
         assert result["jobs"][0]["job_id"] == "1"
-        url = responses.calls[0].request.url
+        url = responses.calls[0].request.url or ""
         assert "profile_name=p" in url and "project_name=q" in url and "limit=5" in url
 
     @responses.activate

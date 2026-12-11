@@ -8,6 +8,7 @@ from deepchem_server.routers import data, jobs, primitives
 from deepchem_server.jobs.database import init_db
 from deepchem_server.settings import get_settings
 
+
 logger = logging.getLogger("backend_logs")
 logger.setLevel(logging.INFO)
 

@@ -7,6 +7,7 @@ import responses
 from pyds import Featurize
 from pyds.settings import Settings
 
+
 URL = "http://localhost:8000/primitive/featurize"
 
 
@@ -14,7 +15,7 @@ def _body(test_settings: Settings, **kw) -> dict:
     with responses.RequestsMock() as rsps:
         rsps.add(responses.POST, URL, json={"ok": True})
         Featurize(settings=test_settings, **kw)._post("/primitive/featurize", json={"a": 1})
-        return json.loads(rsps.calls[0].request.body)
+        return json.loads(rsps.calls[0].request.body or "{}")
 
 
 def test_not_set_leaves_payload(test_settings: Settings) -> None:
@@ -34,4 +35,4 @@ def test_caller_keys_not_overwritten(test_settings: Settings) -> None:
         rsps.add(responses.POST, URL, json={"ok": True})
         Featurize(settings=test_settings, compute_type="gpu")._post(URL.replace("http://localhost:8000", ""),
                                                                     json={"compute_type": "cpu"})
-        assert json.loads(rsps.calls[0].request.body) == {"compute_type": "cpu"}
+        assert json.loads(rsps.calls[0].request.body or "{}") == {"compute_type": "cpu"}

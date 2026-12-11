@@ -70,8 +70,7 @@ def _get_csv_or_dataframe_shape(*,
     return (numrows, numcols)
 
 
-def _load_data_from_path(path: str, card: Optional[Union[DataCard, ModelCard]], fetch_sample: bool,
-                         sample_rows: int):
+def _load_data_from_path(path: str, card: Optional[Union[DataCard, ModelCard]], fetch_sample: bool, sample_rows: int):
     """Load a data object that is available on the local filesystem.
 
     Parameters

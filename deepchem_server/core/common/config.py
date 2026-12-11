@@ -1,19 +1,21 @@
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, Union
 
-from deepchem_server.core.datastore import DataStore
+from deepchem_server.core.datastore import DiskDataStore, S3DataStore
+
+# Concrete datastores the server can run with (see deepchem_server.settings).
+AnyDataStore = Union[DiskDataStore, S3DataStore]
+
+_DATASTORE: Optional[AnyDataStore] = None
 
 
-_DATASTORE: Optional[DataStore] = None
-
-
-def set_datastore(datastore: Optional[DataStore]) -> None:
+def set_datastore(datastore: Optional[AnyDataStore]) -> None:
     """Set the global datastore instance.
 
     Parameters
     ----------
-    datastore : DataStore or None
+    datastore : DiskDataStore, S3DataStore or None
         The datastore instance to set as the global datastore, or None to reset.
 
     Returns
@@ -24,12 +26,12 @@ def set_datastore(datastore: Optional[DataStore]) -> None:
     _DATASTORE = datastore
 
 
-def get_datastore() -> Optional[DataStore]:
+def get_datastore() -> Optional[AnyDataStore]:
     """Get the current global datastore instance.
 
     Returns
     -------
-    DataStore or None
+    DiskDataStore, S3DataStore or None
         The current datastore instance, or None if no datastore has been set.
     """
     return _DATASTORE

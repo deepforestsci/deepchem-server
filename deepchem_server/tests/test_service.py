@@ -6,8 +6,6 @@ from moto import mock_aws
 from unittest.mock import MagicMock
 
 from deepchem_server.jobs import batch, service, storage
-from deepchem_server.jobs.models import Job
-from deepchem_server.jobs.database import get_sessionmaker
 from deepchem_server.settings import reset_settings
 
 

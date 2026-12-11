@@ -13,6 +13,7 @@ from deepchem_server.core.common.address import DeepchemAddress
 from deepchem_server.utils import _upload_data, _download_file
 from deepchem_server.settings import get_settings
 
+
 logger = logging.getLogger("backend_logs")
 logger.setLevel(logging.INFO)
 
