@@ -251,6 +251,31 @@ Settings are stored in `.pyds.settings.json` with the following structure:
 
 The usage examples above demonstrate how to use the package effectively.
 
+## Jobs
+
+When the server runs primitives on AWS Batch, `/primitive/*` calls return a `job_id` and `status`
+instead of a result. Use the `Jobs` client to look them up:
+
+```python
+from pyds import Jobs, Settings
+
+jobs = Jobs(Settings(profile="my_profile", project="my_project"))
+
+job = jobs.get(job_id)                       # {"status": "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED", ...}
+recent = jobs.list(limit=20)                 # {"jobs": [...]}, filtered by the configured profile/project
+final = jobs.wait(job_id, poll_interval=10, timeout=3600)  # raises TimeoutError; returns FAILED jobs too
+```
+
+To choose the AWS Batch queue for a primitive, pass `compute_type` (`"cpu"` or `"gpu"`) and/or
+`capacity_type` (`"spot"` or `"dedicated"`) when creating a primitive client; they are sent with every job.
+Unset values fall back to the server defaults (cpu, spot).
+
+```python
+from pyds import Featurize
+
+featurize = Featurize(settings, compute_type="gpu", capacity_type="dedicated")
+```
+
 ## Error Handling
 
 The clients include proper error handling:

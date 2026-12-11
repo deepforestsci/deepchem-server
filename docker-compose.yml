@@ -1,4 +1,21 @@
 services:
+  mysql:
+    image: mysql:8.4
+    container_name: deepchem-mysql
+    environment:
+      MYSQL_DATABASE: ${DEEPCHEM_DB_NAME:-deepchem_server}
+      MYSQL_USER: ${DEEPCHEM_DB_USER:-deepchem}
+      MYSQL_PASSWORD: ${DEEPCHEM_DB_PASSWORD:-deepchem}
+      MYSQL_ROOT_PASSWORD: ${DEEPCHEM_DB_ROOT_PASSWORD:-root}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: always
+
   deepchem-server:
     image: deepchem-server
     container_name: deepchem-server
@@ -7,4 +24,21 @@ services:
       dockerfile: ${DOCKERFILE:-Dockerfile}
     ports:
       - "8000:8000"
+    # Optional settings (AWS backend, ...) come from .env; see .env.example.
+    # AWS credentials: add AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY there, or use an instance role.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DEEPCHEM_DB_HOST: mysql
+      DEEPCHEM_DB_PORT: "3306"
+      DEEPCHEM_DB_NAME: ${DEEPCHEM_DB_NAME:-deepchem_server}
+      DEEPCHEM_DB_USER: ${DEEPCHEM_DB_USER:-deepchem}
+      DEEPCHEM_DB_PASSWORD: ${DEEPCHEM_DB_PASSWORD:-deepchem}
+    depends_on:
+      mysql:
+        condition: service_healthy
     restart: always
+
+volumes:
+  mysql-data:

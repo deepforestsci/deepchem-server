@@ -1,21 +1,23 @@
 import ast
 import logging
 import os
-from typing import Dict
+from typing import Dict, Optional
 
 from deepchem_server.core import config
 from deepchem_server.core.primitives.compute import ComputeWorkflow
-from deepchem_server.core.datastore import DataStore, DiskDataStore
+from deepchem_server.core.common.config import AnyDataStore
+from deepchem_server.core.datastore import DiskDataStore, S3DataStore
+from deepchem_server.settings import get_settings
 
 
 logger = logging.getLogger(__name__)
 
-DATA_DIR = os.getenv("DATADIR", "./data")
+DATA_DIR = get_settings().data_dir
 
 
-def _init_datastore(profile_name: str, project_name: str, backend='local') -> DataStore:
+def _init_datastore(profile_name: str, project_name: str, backend: Optional[str] = None) -> AnyDataStore:
     """
-    Function to initialise the datastore in DATA_DIR
+    Function to initialise the datastore configured in the settings
 
     Parameters
     ----------
@@ -23,11 +25,24 @@ def _init_datastore(profile_name: str, project_name: str, backend='local') -> Da
         Name of the Profile where the job is run
     project_name: str
         Name of the Project where the job is run
-    backend: str
-        Backend to be used to run the job (Default: local)
+    backend: str, optional
+        Datastore backend ("local" or "s3"). Defaults to the
+        ``datastore_backend`` setting.
     """
+    settings = get_settings()
+    backend = backend or settings.datastore_backend
     if backend == 'local':
-        datastore: DataStore = DiskDataStore(profile_name=profile_name, project_name=project_name, basedir=DATA_DIR)
+        datastore: AnyDataStore = DiskDataStore(profile_name=profile_name,
+                                                project_name=project_name,
+                                                basedir=settings.data_dir)
+    elif backend == 's3':
+        if not settings.s3_bucket:
+            raise ValueError("DEEPCHEM_S3_BUCKET must be set for the s3 datastore backend")
+        datastore = S3DataStore(profile_name=profile_name,
+                                project_name=project_name,
+                                bucket_name=settings.s3_bucket,
+                                prefix=settings.s3_prefix,
+                                region_name=settings.aws_region)
     else:
         raise NotImplementedError(f"{backend} backend not implemented")
     return datastore
@@ -64,7 +79,7 @@ def zipdir(path: str) -> str:
     return zip_path
 
 
-def run_job(profile_name: str, project_name: str, program: Dict, backend: str = 'local'):
+def run_job(profile_name: str, project_name: str, program: Dict, backend: Optional[str] = None):
     """
     Function to run jobs based on the submitted program
 
@@ -76,25 +91,22 @@ def run_job(profile_name: str, project_name: str, program: Dict, backend: str = 
         Name of the Project where the job is run
     program: Dict
         Program dictionary containing program name and kwargs
-    backend: str
-        Backend to be used to run the job (Default: local)
+    backend: str, optional
+        Datastore backend (Default: ``datastore_backend`` setting)
     """
-    if backend == 'local':
-        logger.info("beginning")
-        datastore: DataStore = _init_datastore(profile_name=profile_name, project_name=project_name, backend=backend)
-        config.set_datastore(datastore)  # type: ignore
-        workflow = ComputeWorkflow(program)
-        try:
-            output = workflow.execute()
-        except Exception as e:
-            logger.error(f"Error executing workflow: {e}")
-            raise e
-        return output
-    else:
-        raise NotImplementedError(f"{backend} backend not implemented")
+    logger.info("beginning")
+    datastore: AnyDataStore = _init_datastore(profile_name=profile_name, project_name=project_name, backend=backend)
+    config.set_datastore(datastore)  # type: ignore
+    workflow = ComputeWorkflow(program)
+    try:
+        output = workflow.execute()
+    except Exception as e:
+        logger.error(f"Error executing workflow: {e}")
+        raise e
+    return output
 
 
-def _upload_data(profile_name, project_name, datastore_filename, contents, data_card, backend='local'):
+def _upload_data(profile_name, project_name, datastore_filename, contents, data_card, backend=None):
     """
     A wrapper method to the server for creating DataStore object and using
     it to upload data files
@@ -123,7 +135,7 @@ def _upload_data(profile_name, project_name, datastore_filename, contents, data_
     return dataset_address
 
 
-def _download_file(profile_name: str, project_name: str, file_name: str, backend="local") -> str:
+def _download_file(profile_name: str, project_name: str, file_name: str, backend=None) -> str:
     """
     A wrapper method used by the server to fetch objects from the datastore
 
@@ -135,8 +147,8 @@ def _download_file(profile_name: str, project_name: str, file_name: str, backend
         Name of the Project where the job is run
     file_name: str
         Name of the file to download
-    backend: str
-        Backend to be used to run the job (Default: local)
+    backend: str, optional
+        Datastore backend (Default: ``datastore_backend`` setting)
 
     Returns
     -------
@@ -154,7 +166,10 @@ def _download_file(profile_name: str, project_name: str, file_name: str, backend
         storage_loc = datastore.storage_loc
         file_path = os.path.join(storage_loc, file_name)
     else:
-        raise NotImplementedError(f"{backend} backend not implemented")
+        import tempfile
+        address = f"deepchem://{profile_name}/{project_name}/{file_name}"
+        file_path = os.path.join(tempfile.mkdtemp(), os.path.basename(file_name.rstrip('/')))
+        datastore.download_object(address, file_path)
     if os.path.isdir(file_path):
         return zipdir(file_path)
     return file_path

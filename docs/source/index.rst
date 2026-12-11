@@ -41,6 +41,7 @@ installation, server configuration, available computation primitives, and the Py
    backend_server/rest_api
    backend_server/core_modules
    backend_server/utils
+   backend_server/aws
 
 .. toctree::
    :maxdepth: 3

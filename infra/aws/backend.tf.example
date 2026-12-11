@@ -1,0 +1,13 @@
+# Copy to backend.tf and edit to keep Terraform state in S3.
+# The state bucket (and optional lock table) must already exist; it is
+# deliberately not managed by this module and nothing here is hardcoded.
+# Then run: terraform init -migrate-state
+terraform {
+  backend "s3" {
+    bucket         = "my-terraform-state-bucket"
+    key            = "deepchem-server/aws/terraform.tfstate"
+    region         = "us-east-1"
+    encrypt        = true
+    dynamodb_table = "my-terraform-locks" # optional, remove if unused
+  }
+}
